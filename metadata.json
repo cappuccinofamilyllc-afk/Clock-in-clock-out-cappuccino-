@@ -1,0 +1,6 @@
+{
+  "name": "Cappuccino Clock",
+  "description": "Employee time clock, payroll analytics, weekly pay stub exports, and timesheet approval dashboard for Cappuccino Family LLC.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

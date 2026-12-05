@@ -1,0 +1,449 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    // EXCLUSIVE ADMIN LOCK: ONLY Manuel Cappuccino (verified email) has admin panel privileges.
+    // No other family member or employee can ever be granted admin access.
+    function isManuelAdmin() {
+      return isSignedIn() &&
+        request.auth.token.email_verified == true &&
+        request.auth.token.email == 'manutoa1@gmail.com';
+    }
+
+    function isNonNegNumber(val) {
+      return (val is int || val is float) && val >= 0;
+    }
+
+    function isRate(val) {
+      return (val is int || val is float) && val >= 0 && val <= 1;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+
+    function isValidEmployee(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.fullName is string && data.fullName.size() >= 1 && data.fullName.size() <= 100 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 30)) &&
+        data.rosterKey is string && data.rosterKey.size() <= 64 &&
+        data.role is string && data.role in ['admin', 'employee'] &&
+        isNonNegNumber(data.hourlyRate) && data.hourlyRate <= 500 &&
+        isRate(data.federalTaxRate) &&
+        isRate(data.stateTaxRate) &&
+        isRate(data.ficaTaxRate) &&
+        data.activeShiftId is string && data.activeShiftId.size() <= 128 &&
+        data.autoExportEnabled is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidRosterMember(data) {
+      return data.slotKey is string && data.slotKey.size() >= 1 && data.slotKey.size() <= 64 &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 100 &&
+        data.assignedEmail is string && data.assignedEmail.size() <= 160 &&
+        (!('phoneNumber' in data) || (data.phoneNumber is string && data.phoneNumber.size() <= 30)) &&
+        data.linkedUid is string && data.linkedUid.size() <= 128 &&
+        data.roleTitle is string && data.roleTitle.size() >= 1 && data.roleTitle.size() <= 80 &&
+        isNonNegNumber(data.hourlyRate) && data.hourlyRate <= 500 &&
+        isRate(data.federalTaxRate) &&
+        isRate(data.stateTaxRate) &&
+        isRate(data.ficaTaxRate) &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidTimeEntry(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.rosterKey is string && data.rosterKey.size() <= 64 &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 100 &&
+        data.employeeEmail is string && data.employeeEmail.size() <= 160 &&
+        data.workDate is string && data.workDate.size() == 10 &&
+        data.weekStartDate is string && data.weekStartDate.size() == 10 &&
+        data.status is string && data.status in ['CLOCKED_IN', 'ON_BREAK', 'CLOCKED_OUT'] &&
+        data.approvalStatus is string && data.approvalStatus in ['PENDING', 'APPROVED', 'REJECTED'] &&
+        data.clockInMillis is int && data.clockInMillis > 0 &&
+        data.breakStartMillis is int && data.breakStartMillis >= 0 &&
+        data.breakEndMillis is int && data.breakEndMillis >= 0 &&
+        data.breakDurationMinutes is int && data.breakDurationMinutes >= 0 && data.breakDurationMinutes <= 720 &&
+        data.clockOutMillis is int && data.clockOutMillis >= 0 &&
+        data.workedMinutes is int && data.workedMinutes >= 0 && data.workedMinutes <= 1440 &&
+        isNonNegNumber(data.hourlyRate) && data.hourlyRate <= 500 &&
+        isNonNegNumber(data.grossPay) && data.grossPay <= 25000 &&
+        isNonNegNumber(data.federalTax) && data.federalTax <= 25000 &&
+        isNonNegNumber(data.stateTax) && data.stateTax <= 25000 &&
+        isNonNegNumber(data.ficaTax) && data.ficaTax <= 25000 &&
+        isNonNegNumber(data.totalTaxes) && data.totalTaxes <= 25000 &&
+        isNonNegNumber(data.netTakeHomePay) && data.netTakeHomePay <= 25000 &&
+        data.adminNotes is string && data.adminNotes.size() <= 300 &&
+        data.approvedBy is string && data.approvedBy.size() <= 100 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidNotification(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.timeEntryId is string && data.timeEntryId.size() <= 128 &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.message is string && data.message.size() >= 1 && data.message.size() <= 500 &&
+        data.type is string && data.type in ['TIMESHEET_SUBMITTED', 'TIMESHEET_APPROVED', 'TIMESHEET_REJECTED', 'PAY_STUB_READY'] &&
+        data.readStatus is bool &&
+        data.workDate is string && data.workDate.size() <= 20 &&
+        isNonNegNumber(data.netPay) && data.netPay <= 100000 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidPickupMessage(data) {
+      return data.threadUserId is string && data.threadUserId.size() >= 1 && data.threadUserId.size() <= 128 &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 100 &&
+        data.senderUid is string && data.senderUid.size() >= 1 && data.senderUid.size() <= 128 &&
+        data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 100 &&
+        data.senderRole is string && data.senderRole in ['admin', 'employee'] &&
+        data.senderPhone is string && data.senderPhone.size() <= 30 &&
+        data.category is string && data.category in ['PICK_UP', 'DROP_OFF', 'ON_THE_WAY', 'ARRIVED', 'GENERAL'] &&
+        data.locationNote is string && data.locationNote.size() <= 160 &&
+        data.body is string && data.body.size() >= 1 && data.body.size() <= 600 &&
+        data.sentAtMillis is int && data.sentAtMillis > 0 &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidBankDetails(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        data.rosterKey is string && data.rosterKey.size() <= 64 &&
+        data.employeeName is string && data.employeeName.size() >= 1 && data.employeeName.size() <= 100 &&
+        data.employeeEmail is string && data.employeeEmail.size() <= 160 &&
+        data.payoutMethod is string && data.payoutMethod in ['DIRECT_DEPOSIT', 'ZELLE', 'CHECK'] &&
+        data.accountHolderName is string && data.accountHolderName.size() <= 100 &&
+        data.bankName is string && data.bankName.size() <= 100 &&
+        data.accountType is string && data.accountType in ['CHECKING', 'SAVINGS'] &&
+        data.routingNumber is string && data.routingNumber.matches('^([0-9]{9})?$') &&
+        data.accountNumber is string && data.accountNumber.matches('^([0-9]{4,17})?$') &&
+        data.accountLast4 is string && data.accountLast4.size() <= 4 &&
+        data.zelleContact is string && data.zelleContact.size() <= 120 &&
+        data.verifiedByAdmin is bool &&
+        data.createdAt is timestamp && data.createdAt <= request.time &&
+        data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    // --- COLLECTION RULES ---
+
+    match /employees/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isManuelAdmin());
+      allow list: if isSignedIn() && (isManuelAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(userId) && isValidEmployee(incoming()) &&
+        incoming().userId == userId &&
+        incoming().keys().hasAll([
+          'userId', 'fullName', 'email', 'phoneNumber', 'rosterKey', 'role', 'hourlyRate',
+          'federalTaxRate', 'stateTaxRate', 'ficaTaxRate', 'activeShiftId',
+          'autoExportEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'fullName', 'email', 'phoneNumber', 'rosterKey', 'role', 'hourlyRate',
+          'federalTaxRate', 'stateTaxRate', 'ficaTaxRate', 'activeShiftId',
+          'autoExportEnabled', 'createdAt', 'updatedAt'
+        ]) &&
+        (
+          // ONLY Manuel Cappuccino's own profile can hold role == 'admin'
+          (isManuelAdmin() && request.auth.uid == userId && incoming().role == 'admin') ||
+          (isManuelAdmin() && incoming().role == 'employee') ||
+          (request.auth.uid == userId && incoming().role == 'employee')
+        );
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidEmployee(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        // Never allow assigning admin role to anyone other than Manuel Cappuccino himself
+        (incoming().role == 'employee' || (isManuelAdmin() && request.auth.uid == userId)) &&
+        (
+          (
+            isManuelAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'email', 'phoneNumber', 'rosterKey', 'role', 'hourlyRate',
+              'federalTaxRate', 'stateTaxRate', 'ficaTaxRate', 'activeShiftId',
+              'autoExportEnabled', 'updatedAt'
+            ])
+          ) ||
+          (
+            request.auth.uid == userId &&
+            incoming().role == existing().role &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'fullName', 'phoneNumber', 'rosterKey', 'activeShiftId', 'autoExportEnabled', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(userId) && isManuelAdmin();
+    }
+
+    match /team_roster/{slotId} {
+      allow get: if isSignedIn() && isValidId(slotId) && (
+        isManuelAdmin() ||
+        existing().linkedUid == request.auth.uid ||
+        (request.auth.token.email_verified == true && existing().assignedEmail != '' && existing().assignedEmail == request.auth.token.email)
+      );
+
+      allow list: if isSignedIn() && (
+        isManuelAdmin() ||
+        resource.data.linkedUid == request.auth.uid ||
+        (request.auth.token.email_verified == true && resource.data.assignedEmail != '' && resource.data.assignedEmail == request.auth.token.email)
+      );
+
+      allow create: if isSignedIn() && isValidId(slotId) && isValidRosterMember(incoming()) &&
+        incoming().keys().hasAll([
+          'slotKey', 'employeeName', 'assignedEmail', 'phoneNumber', 'linkedUid', 'roleTitle',
+          'hourlyRate', 'federalTaxRate', 'stateTaxRate', 'ficaTaxRate',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'slotKey', 'employeeName', 'assignedEmail', 'phoneNumber', 'linkedUid', 'roleTitle',
+          'hourlyRate', 'federalTaxRate', 'stateTaxRate', 'ficaTaxRate',
+          'createdAt', 'updatedAt'
+        ]) &&
+        isManuelAdmin();
+
+      allow update: if isSignedIn() && isValidId(slotId) && isValidRosterMember(incoming()) &&
+        incoming().slotKey == existing().slotKey &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (
+            isManuelAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'employeeName', 'assignedEmail', 'phoneNumber', 'linkedUid', 'roleTitle',
+              'hourlyRate', 'federalTaxRate', 'stateTaxRate', 'ficaTaxRate', 'updatedAt'
+            ])
+          ) ||
+          (
+            request.auth.token.email_verified == true &&
+            existing().assignedEmail != '' &&
+            existing().assignedEmail == request.auth.token.email &&
+            incoming().linkedUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['linkedUid', 'phoneNumber', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(slotId) && isManuelAdmin() && slotId != 'manuel_cappuccino';
+    }
+
+    match /time_entries/{entryId} {
+      allow get: if isSignedIn() && isValidId(entryId) && (existing().userId == request.auth.uid || isManuelAdmin());
+      allow list: if isSignedIn() && (isManuelAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(entryId) && isValidTimeEntry(incoming()) &&
+        incoming().keys().hasAll([
+          'userId', 'rosterKey', 'employeeName', 'employeeEmail', 'workDate', 'weekStartDate',
+          'status', 'approvalStatus', 'clockInMillis', 'breakStartMillis', 'breakEndMillis',
+          'breakDurationMinutes', 'clockOutMillis', 'workedMinutes', 'hourlyRate', 'grossPay',
+          'federalTax', 'stateTax', 'ficaTax', 'totalTaxes', 'netTakeHomePay', 'adminNotes',
+          'approvedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'rosterKey', 'employeeName', 'employeeEmail', 'workDate', 'weekStartDate',
+          'status', 'approvalStatus', 'clockInMillis', 'breakStartMillis', 'breakEndMillis',
+          'breakDurationMinutes', 'clockOutMillis', 'workedMinutes', 'hourlyRate', 'grossPay',
+          'federalTax', 'stateTax', 'ficaTax', 'totalTaxes', 'netTakeHomePay', 'adminNotes',
+          'approvedBy', 'createdAt', 'updatedAt'
+        ]) &&
+        (
+          isManuelAdmin() ||
+          (
+            incoming().userId == request.auth.uid &&
+            incoming().status == 'CLOCKED_IN' &&
+            incoming().approvalStatus == 'PENDING' &&
+            incoming().approvedBy == '' &&
+            incoming().adminNotes == ''
+          )
+        );
+
+      allow update: if isSignedIn() && isValidId(entryId) && isValidTimeEntry(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (
+            isManuelAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'rosterKey', 'employeeName', 'employeeEmail', 'workDate', 'weekStartDate',
+              'status', 'approvalStatus', 'clockInMillis', 'breakStartMillis', 'breakEndMillis',
+              'breakDurationMinutes', 'clockOutMillis', 'workedMinutes', 'hourlyRate', 'grossPay',
+              'federalTax', 'stateTax', 'ficaTax', 'totalTaxes', 'netTakeHomePay', 'adminNotes',
+              'approvedBy', 'updatedAt'
+            ])
+          ) ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().approvalStatus != 'APPROVED' &&
+            existing().status == 'CLOCKED_IN' &&
+            incoming().status == 'ON_BREAK' &&
+            incoming().breakStartMillis > 0 &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'breakStartMillis', 'updatedAt'])
+          ) ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().approvalStatus != 'APPROVED' &&
+            existing().status == 'ON_BREAK' &&
+            incoming().status == 'CLOCKED_IN' &&
+            incoming().breakEndMillis >= existing().breakStartMillis &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['status', 'breakEndMillis', 'breakDurationMinutes', 'updatedAt'])
+          ) ||
+          (
+            existing().userId == request.auth.uid &&
+            existing().approvalStatus != 'APPROVED' &&
+            (existing().status == 'CLOCKED_IN' || existing().status == 'ON_BREAK') &&
+            incoming().status == 'CLOCKED_OUT' &&
+            incoming().approvalStatus == 'PENDING' &&
+            incoming().clockOutMillis >= existing().clockInMillis &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'status', 'breakEndMillis', 'breakDurationMinutes', 'clockOutMillis',
+              'workedMinutes', 'grossPay', 'federalTax', 'stateTax', 'ficaTax',
+              'totalTaxes', 'netTakeHomePay', 'approvalStatus', 'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(entryId) && isManuelAdmin();
+    }
+
+    match /users/{userId}/notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(userId) && isValidId(notificationId) &&
+        (request.auth.uid == userId || isManuelAdmin());
+
+      allow list: if isSignedIn() && (request.auth.uid == userId || isManuelAdmin());
+
+      allow create: if isSignedIn() && isValidId(userId) && isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().userId == userId &&
+        incoming().keys().hasAll([
+          'userId', 'timeEntryId', 'title', 'message', 'type',
+          'readStatus', 'workDate', 'netPay', 'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'timeEntryId', 'title', 'message', 'type',
+          'readStatus', 'workDate', 'netPay', 'createdAt', 'updatedAt'
+        ]) &&
+        (
+          isManuelAdmin() ||
+          (request.auth.uid == userId && incoming().type in ['TIMESHEET_SUBMITTED', 'PAY_STUB_READY'])
+        );
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidId(notificationId) &&
+        isValidNotification(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        (
+          (
+            isManuelAdmin() &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['title', 'message', 'type', 'readStatus', 'updatedAt'])
+          ) ||
+          (
+            request.auth.uid == userId &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['readStatus', 'updatedAt'])
+          )
+        );
+
+      allow delete: if isSignedIn() && isValidId(userId) && isValidId(notificationId) &&
+        (request.auth.uid == userId || isManuelAdmin());
+    }
+
+    match /pickup_messages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) &&
+        (existing().threadUserId == request.auth.uid || isManuelAdmin());
+
+      allow list: if isSignedIn() &&
+        (isManuelAdmin() || resource.data.threadUserId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(messageId) && isValidPickupMessage(incoming()) &&
+        incoming().senderUid == request.auth.uid &&
+        incoming().keys().hasAll([
+          'threadUserId', 'employeeName', 'senderUid', 'senderName', 'senderRole',
+          'senderPhone', 'category', 'locationNote', 'body', 'sentAtMillis',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'threadUserId', 'employeeName', 'senderUid', 'senderName', 'senderRole',
+          'senderPhone', 'category', 'locationNote', 'body', 'sentAtMillis',
+          'createdAt', 'updatedAt'
+        ]) &&
+        (
+          (isManuelAdmin() && incoming().senderRole == 'admin') ||
+          (incoming().threadUserId == request.auth.uid && incoming().senderRole == 'employee')
+        );
+
+      allow update: if isSignedIn() && isValidId(messageId) && isValidPickupMessage(incoming()) &&
+        incoming().threadUserId == existing().threadUserId &&
+        incoming().senderUid == existing().senderUid &&
+        incoming().createdAt == existing().createdAt &&
+        isManuelAdmin() &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['category', 'locationNote', 'body', 'updatedAt']);
+
+      allow delete: if isSignedIn() && isValidId(messageId) && isManuelAdmin();
+    }
+
+    // STRICTLY PRIVATE BANK PAYOUT DETAILS:
+    // Only the owning employee and Manuel Cappuccino (sole admin) can ever read or write.
+    match /bank_details/{docId} {
+      allow get: if isSignedIn() && isValidId(docId) &&
+        (request.auth.uid == docId || isManuelAdmin());
+
+      allow list: if isSignedIn() &&
+        (isManuelAdmin() || resource.data.userId == request.auth.uid);
+
+      allow create: if isSignedIn() && isValidId(docId) && isValidBankDetails(incoming()) &&
+        incoming().userId == docId &&
+        incoming().keys().hasAll([
+          'userId', 'rosterKey', 'employeeName', 'employeeEmail', 'payoutMethod',
+          'accountHolderName', 'bankName', 'accountType', 'routingNumber',
+          'accountNumber', 'accountLast4', 'zelleContact', 'verifiedByAdmin',
+          'createdAt', 'updatedAt'
+        ]) &&
+        incoming().keys().hasOnly([
+          'userId', 'rosterKey', 'employeeName', 'employeeEmail', 'payoutMethod',
+          'accountHolderName', 'bankName', 'accountType', 'routingNumber',
+          'accountNumber', 'accountLast4', 'zelleContact', 'verifiedByAdmin',
+          'createdAt', 'updatedAt'
+        ]) &&
+        (
+          isManuelAdmin() ||
+          (request.auth.uid == docId && incoming().verifiedByAdmin == false)
+        );
+
+      allow update: if isSignedIn() && isValidId(docId) && isValidBankDetails(incoming()) &&
+        incoming().userId == existing().userId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'rosterKey', 'employeeName', 'employeeEmail', 'payoutMethod',
+          'accountHolderName', 'bankName', 'accountType', 'routingNumber',
+          'accountNumber', 'accountLast4', 'zelleContact', 'verifiedByAdmin',
+          'updatedAt'
+        ]) &&
+        (
+          isManuelAdmin() ||
+          (request.auth.uid == docId && incoming().verifiedByAdmin == false)
+        );
+
+      allow delete: if isSignedIn() && isValidId(docId) && isManuelAdmin();
+    }
+  }
+}

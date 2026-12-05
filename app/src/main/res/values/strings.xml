@@ -1,0 +1,28 @@
+<resources>
+    <string name="app_name">Cappuccino Clock</string>
+    <string name="nexus_app_title">Nexus Clock In App</string>
+    <string name="company_name">Cappuccino Family LLC</string>
+    <string name="company_tagline">Nexus Clock In App • Time, Payroll &amp; Pick-Up Dispatch</string>
+    <string name="sign_in_google">Sign in with Gmail</string>
+    <string name="sign_out">Sign out</string>
+    <string name="nav_clock">Clock</string>
+    <string name="nav_chat">Pick-Up</string>
+    <string name="nav_payroll">Pay Stubs</string>
+    <string name="nav_admin">Admin</string>
+    <string name="nav_alerts">Alerts</string>
+    <string name="action_clock_in">Clock In</string>
+    <string name="action_start_break">Start 1-Hr Break</string>
+    <string name="action_end_break">End Break</string>
+    <string name="action_clock_out">Clock Out</string>
+    <string name="chart_title">Shift Pay Breakdown</string>
+    <string name="chart_gross_label">Gross Pay</string>
+    <string name="chart_taxes_label">Total Taxes</string>
+    <string name="chart_net_label">Take-Home Net</string>
+    <string name="export_pdf_stub">Export PDF Pay Stub</string>
+    <string name="export_csv_payroll">Export CSV Payroll</string>
+    <string name="approval_pending">Pending Approval</string>
+    <string name="approval_approved">Approved</string>
+    <string name="approval_rejected">Needs Review</string>
+    <string name="notification_channel_name">Timesheet Approvals</string>
+    <string name="notification_channel_desc">Secure alerts when your Cappuccino Family LLC timesheets are submitted, approved, or updated.</string>
+</resources>

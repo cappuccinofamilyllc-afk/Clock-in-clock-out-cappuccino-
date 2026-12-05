@@ -1,0 +1,166 @@
+{
+  "entities": {
+    "EmployeeProfile": {
+      "title": "EmployeeProfile",
+      "description": "Individual authenticated employee profile connected to Gmail with phone number and payroll rates.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the employee" },
+        "fullName": { "type": "string", "description": "Employee full name" },
+        "email": { "type": "string", "description": "Employee Gmail address" },
+        "phoneNumber": { "type": "string", "description": "Employee phone number for pick-up/drop-off coordination" },
+        "rosterKey": { "type": "string", "description": "Key referencing the employee's team roster slot" },
+        "role": { "type": "string", "enum": ["admin", "employee"], "description": "Role within Cappuccino Family LLC (admin locked exclusively to Manuel Cappuccino)" },
+        "hourlyRate": { "type": "number", "description": "Hourly wage in USD" },
+        "federalTaxRate": { "type": "number", "description": "Federal withholding rate (0.0 to 0.5)" },
+        "stateTaxRate": { "type": "number", "description": "State withholding rate (0.0 to 0.25)" },
+        "ficaTaxRate": { "type": "number", "description": "FICA withholding rate (default 0.0765)" },
+        "activeShiftId": { "type": "string", "description": "Current active time entry ID or empty string" },
+        "autoExportEnabled": { "type": "boolean", "description": "Whether automated weekly pay stub export is enabled" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "fullName", "email", "phoneNumber", "rosterKey", "role", "hourlyRate", "federalTaxRate", "stateTaxRate", "ficaTaxRate", "activeShiftId", "autoExportEnabled", "createdAt", "updatedAt"]
+    },
+    "RosterMember": {
+      "title": "RosterMember",
+      "description": "Admin-managed company roster entry linking employee name, Gmail address, phone number, and payroll rate.",
+      "type": "object",
+      "properties": {
+        "slotKey": { "type": "string", "description": "Canonical roster identifier" },
+        "employeeName": { "type": "string", "description": "Employee display name" },
+        "assignedEmail": { "type": "string", "description": "Assigned Gmail address for automatic login linking" },
+        "phoneNumber": { "type": "string", "description": "Employee phone number for pick-up and drop-off contact" },
+        "linkedUid": { "type": "string", "description": "Linked Firebase Auth UID once employee signs in" },
+        "roleTitle": { "type": "string", "description": "Job title at Cappuccino Family LLC" },
+        "hourlyRate": { "type": "number", "description": "Hourly pay rate in USD" },
+        "federalTaxRate": { "type": "number", "description": "Federal tax rate" },
+        "stateTaxRate": { "type": "number", "description": "State tax rate" },
+        "ficaTaxRate": { "type": "number", "description": "FICA tax rate" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" }
+      },
+      "required": ["slotKey", "employeeName", "assignedEmail", "phoneNumber", "linkedUid", "roleTitle", "hourlyRate", "federalTaxRate", "stateTaxRate", "ficaTaxRate", "createdAt", "updatedAt"]
+    },
+    "TimeEntry": {
+      "title": "TimeEntry",
+      "description": "Daily employee time clock shift with clock-in, 1-hour break tracking, clock-out, payroll breakdown, and approval status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner Firebase Auth UID or roster key if logged by admin" },
+        "rosterKey": { "type": "string", "description": "Canonical roster slot key" },
+        "employeeName": { "type": "string", "description": "Employee name" },
+        "employeeEmail": { "type": "string", "description": "Employee Gmail address" },
+        "workDate": { "type": "string", "description": "Shift date in YYYY-MM-DD format" },
+        "weekStartDate": { "type": "string", "description": "Monday of pay week in YYYY-MM-DD format" },
+        "status": { "type": "string", "enum": ["CLOCKED_IN", "ON_BREAK", "CLOCKED_OUT"], "description": "Current shift clock state" },
+        "approvalStatus": { "type": "string", "enum": ["PENDING", "APPROVED", "REJECTED"], "description": "Timesheet approval state" },
+        "clockInMillis": { "type": "integer", "description": "Clock-in timestamp in epoch milliseconds" },
+        "breakStartMillis": { "type": "integer", "description": "1-hour break start timestamp in epoch milliseconds" },
+        "breakEndMillis": { "type": "integer", "description": "1-hour break end timestamp in epoch milliseconds" },
+        "breakDurationMinutes": { "type": "integer", "description": "Total break duration in minutes" },
+        "clockOutMillis": { "type": "integer", "description": "Clock-out timestamp in epoch milliseconds" },
+        "workedMinutes": { "type": "integer", "description": "Net worked minutes excluding break" },
+        "hourlyRate": { "type": "number", "description": "Hourly rate snapshot at clock time" },
+        "grossPay": { "type": "number", "description": "Calculated gross pay in USD" },
+        "federalTax": { "type": "number", "description": "Federal tax deduction in USD" },
+        "stateTax": { "type": "number", "description": "State tax deduction in USD" },
+        "ficaTax": { "type": "number", "description": "FICA tax deduction in USD" },
+        "totalTaxes": { "type": "number", "description": "Combined taxes deducted in USD" },
+        "netTakeHomePay": { "type": "number", "description": "Calculated net take-home pay in USD" },
+        "adminNotes": { "type": "string", "description": "Administrator review note" },
+        "approvedBy": { "type": "string", "description": "Approving administrator name" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "rosterKey", "employeeName", "employeeEmail", "workDate", "weekStartDate", "status", "approvalStatus", "clockInMillis", "breakStartMillis", "breakEndMillis", "breakDurationMinutes", "clockOutMillis", "workedMinutes", "hourlyRate", "grossPay", "federalTax", "stateTax", "ficaTax", "totalTaxes", "netTakeHomePay", "adminNotes", "approvedBy", "createdAt", "updatedAt"]
+    },
+    "ApprovalNotification": {
+      "title": "ApprovalNotification",
+      "description": "Secure user-scoped notification for timesheet submissions, approvals, rejections, and pay stub exports.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Target employee Firebase Auth UID" },
+        "timeEntryId": { "type": "string", "description": "Associated time entry document ID" },
+        "title": { "type": "string", "description": "Notification headline" },
+        "message": { "type": "string", "description": "Notification body text" },
+        "type": { "type": "string", "enum": ["TIMESHEET_SUBMITTED", "TIMESHEET_APPROVED", "TIMESHEET_REJECTED", "PAY_STUB_READY"], "description": "Notification category" },
+        "readStatus": { "type": "boolean", "description": "Whether the notification has been read" },
+        "workDate": { "type": "string", "description": "Related shift date YYYY-MM-DD" },
+        "netPay": { "type": "number", "description": "Related net pay amount in USD" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "timeEntryId", "title", "message", "type", "readStatus", "workDate", "netPay", "createdAt", "updatedAt"]
+    },
+    "PickupMessage": {
+      "title": "PickupMessage",
+      "description": "In-app pick-up and drop-off coordination chat message between an employee and Manuel Cappuccino (Admin).",
+      "type": "object",
+      "properties": {
+        "threadUserId": { "type": "string", "description": "Employee UID owning this pick-up/drop-off thread" },
+        "employeeName": { "type": "string", "description": "Employee display name for the thread" },
+        "senderUid": { "type": "string", "description": "Firebase Auth UID of the message author" },
+        "senderName": { "type": "string", "description": "Display name of the message author" },
+        "senderRole": { "type": "string", "enum": ["admin", "employee"], "description": "Role of the message author" },
+        "senderPhone": { "type": "string", "description": "Optional phone number attached for quick contact" },
+        "category": { "type": "string", "enum": ["PICK_UP", "DROP_OFF", "ON_THE_WAY", "ARRIVED", "GENERAL"], "description": "Pick-up/drop-off status tag" },
+        "locationNote": { "type": "string", "description": "Optional pick-up or drop-off location note" },
+        "body": { "type": "string", "description": "Chat message text" },
+        "sentAtMillis": { "type": "integer", "description": "Client epoch timestamp for reliable offline ordering" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" }
+      },
+      "required": ["threadUserId", "employeeName", "senderUid", "senderName", "senderRole", "senderPhone", "category", "locationNote", "body", "sentAtMillis", "createdAt", "updatedAt"]
+    },
+    "BankDetails": {
+      "title": "BankDetails",
+      "description": "Private employee direct deposit and payout bank details readable only by the employee owner and Manuel Cappuccino (Admin) for weekly Monday-Friday payouts.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Employee Firebase Auth UID or roster_<slotKey> identifier" },
+        "rosterKey": { "type": "string", "description": "Canonical roster slot key" },
+        "employeeName": { "type": "string", "description": "Employee display name" },
+        "employeeEmail": { "type": "string", "description": "Employee Gmail address" },
+        "payoutMethod": { "type": "string", "enum": ["DIRECT_DEPOSIT", "ZELLE", "CHECK"], "description": "Preferred weekly payout method" },
+        "accountHolderName": { "type": "string", "description": "Full legal name on bank account" },
+        "bankName": { "type": "string", "description": "Financial institution name" },
+        "accountType": { "type": "string", "enum": ["CHECKING", "SAVINGS"], "description": "Bank account type" },
+        "routingNumber": { "type": "string", "description": "9-digit ABA routing number for direct deposit" },
+        "accountNumber": { "type": "string", "description": "4-to-17 digit bank account number for direct deposit" },
+        "accountLast4": { "type": "string", "description": "Last 4 digits of account number for masked display" },
+        "zelleContact": { "type": "string", "description": "Optional Zelle email or phone contact" },
+        "verifiedByAdmin": { "type": "boolean", "description": "Whether Manuel Cappuccino verified the bank details for payroll import" },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp written via FieldValue.serverTimestamp()" }
+      },
+      "required": ["userId", "rosterKey", "employeeName", "employeeEmail", "payoutMethod", "accountHolderName", "bankName", "accountType", "routingNumber", "accountNumber", "accountLast4", "zelleContact", "verifiedByAdmin", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/employees/{userId}": {
+      "schema": { "$ref": "#/entities/EmployeeProfile" },
+      "description": "Authenticated employee profile documents keyed by Firebase Auth UID"
+    },
+    "/team_roster/{slotId}": {
+      "schema": { "$ref": "#/entities/RosterMember" },
+      "description": "Cappuccino Family LLC employee roster with Gmail links, phone numbers, and pay rates"
+    },
+    "/time_entries/{entryId}": {
+      "schema": { "$ref": "#/entities/TimeEntry" },
+      "description": "Daily time clock entries for Monday-Friday pay cycles with clock-in, 1-hour break, clock-out, payroll breakdown, and approval workflow"
+    },
+    "/users/{userId}/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/ApprovalNotification" },
+      "description": "Per-user secure notification inbox for timesheet approvals and pay stubs"
+    },
+    "/pickup_messages/{messageId}": {
+      "schema": { "$ref": "#/entities/PickupMessage" },
+      "description": "Pick-up and drop-off coordination chat messages between employees and Manuel Cappuccino"
+    },
+    "/bank_details/{userId}": {
+      "schema": { "$ref": "#/entities/BankDetails" },
+      "description": "Strictly private employee bank details accessible only by the employee and Manuel Cappuccino for weekly payroll payouts"
+    }
+  }
+}
